@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <title>モルック スコアボード</title>
+    <title>モルックスコアボード</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,7 +20,7 @@
       <header class="app-header">
         <div>
           <p class="eyebrow">Mölkky Score</p>
-          <h1>モルック点数アプリ</h1>
+          <h1>モルックスコアボード</h1>
         </div>
         <div class="header-actions">
           <button class="ghost" data-open-tutorial>チュートリアル</button>
@@ -37,7 +37,13 @@
 
       <main>
         <section class="scoreboard" id="scoreboard" aria-label="スコアボード">
-          <!-- JSがチームカードを描画 -->
+          <div
+            class="team-summary-list"
+            id="teamSummaryList"
+            role="listbox"
+            aria-label="チーム一覧"
+          ></div>
+          <div class="team-detail" id="teamDetail" aria-live="polite"></div>
         </section>
 
         <section class="pad">

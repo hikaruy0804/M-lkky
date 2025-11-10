@@ -20,18 +20,10 @@ const state = {
   ],
 };
 
-const selectors = {
-  score: (idx) => document.querySelector(`[data-score="${idx}"]`),
-  remaining: (idx) => document.querySelector(`[data-remaining="${idx}"]`),
-  zeroCount: (idx) => document.querySelector(`[data-zero-count="${idx}"]`),
-  zeroBadge: (idx) => document.querySelector(`[data-zero-badge="${idx}"]`),
-  setCount: (idx) => document.querySelector(`[data-set-count="${idx}"]`),
-  teamInput: (idx) => document.querySelector(`[data-team-name="${idx}"]`),
-};
-
 const statusText = document.getElementById('statusText');
 const appRoot = document.documentElement;
-const scoreboardEl = document.getElementById('scoreboard');
+const teamSummaryList = document.getElementById('teamSummaryList');
+const teamDetailEl = document.getElementById('teamDetail');
 const teamSelectorEl = document.getElementById('teamSelector');
 
 const settingsOverlay = document.getElementById('settingsOverlay');
@@ -76,10 +68,8 @@ function init() {
 
 function renderDynamicUI() {
   ensureSelectedTeam();
-  renderScoreboard();
   renderTeamSelector();
-  bindTeamInputs();
-  bindSetButtons();
+  updateUI();
   bindTeamSelectorChips();
 }
 
@@ -299,7 +289,6 @@ function gameReset() {
     team.zeroStreak = 0;
     team.sets = 0;
     team.gameOver = false;
-    selectors.teamInput(idx).value = team.name;
   });
   setStatus('ゲームをリセットしました');
   updateUI();
@@ -328,22 +317,9 @@ function saveHistory(label) {
 }
 
 function updateUI() {
-  state.teams.forEach((team, idx) => {
-    selectors.score(idx).textContent = team.score;
-    selectors.remaining(idx).textContent = Math.max(
-      state.target - team.score,
-      0,
-    );
-    selectors.zeroCount(idx).textContent = team.zeroStreak;
-    selectors.setCount(idx).textContent = team.sets;
-    const badge = selectors.zeroBadge(idx);
-    badge.classList.toggle('is-active', team.gameOver);
-    selectors.teamInput(idx).value = team.name;
-  });
-
-  document.querySelectorAll('[data-target-score]').forEach((el) => {
-    el.textContent = state.target;
-  });
+  renderTeamSummaries();
+  renderTeamDetail();
+  updateTeamSelectorActiveState();
 }
 
 function setStatus(message) {
@@ -369,41 +345,99 @@ function setTheme(theme) {
   themeSelect.value = theme;
 }
 
-function renderScoreboard() {
-  if (!scoreboardEl) return;
-  scoreboardEl.innerHTML = state.teams
-    .map(
-      (team, idx) => `
-        <article class="team-card" data-team="${idx}">
-          <div class="team-card__head">
-            <label>
-              チーム
-              <input
-                type="text"
-                class="team-name"
-                value="${escapeHtml(team.name)}"
-                maxlength="12"
-                data-team-name="${idx}"
-              />
-            </label>
-            <span class="badge" data-zero-badge="${idx}">0点×3で終了</span>
+function renderTeamSummaries() {
+  if (!teamSummaryList) return;
+  teamSummaryList.innerHTML = state.teams
+    .map((team, idx) => {
+      const isActive = state.selectedTeam === idx;
+      return `
+        <button
+          type="button"
+          class="team-summary ${isActive ? 'is-active' : ''}"
+          data-team-summary="${idx}"
+          aria-pressed="${isActive}"
+        >
+          <p class="team-summary__name" data-team-summary-name="${idx}">
+            ${escapeHtml(team.name)}
+          </p>
+          <p class="team-summary__score" data-team-summary-score="${idx}">
+            ${team.score}
+          </p>
+          <div class="team-summary__meta">
+            <span>セット ${team.sets}</span>
+            ${
+              team.gameOver
+                ? '<span class="team-summary__badge">ゲームオーバー</span>'
+                : ''
+            }
           </div>
-          <div class="team-card__score">
-            <span class="score" data-score="${idx}">0</span>
-            <span class="target">/ <span data-target-score>50</span> 点</span>
-          </div>
-          <ul class="team-card__meta">
-            <li>残り <strong data-remaining="${idx}">0</strong> 点</li>
-            <li>0点連続 <strong data-zero-count="${idx}">0</strong></li>
-            <li>セット <strong data-set-count="${idx}">0</strong></li>
-          </ul>
-          <div class="team-card__actions">
-            <button data-add-set="${idx}" class="ghost team-card__set-button">セット+1</button>
-          </div>
-        </article>
-      `,
-    )
+        </button>
+      `;
+    })
     .join('');
+  teamSummaryList
+    .querySelectorAll('[data-team-summary]')
+    .forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.teamSummary);
+        selectTeam(idx);
+      });
+    });
+}
+
+function renderTeamDetail() {
+  if (!teamDetailEl) return;
+  const team = state.teams[state.selectedTeam];
+  if (!team) {
+    teamDetailEl.innerHTML =
+      '<p class="empty-detail">表示するチームがありません。</p>';
+    return;
+  }
+  const remaining = Math.max(state.target - team.score, 0);
+  teamDetailEl.innerHTML = `
+    <article class="team-card team-detail-card" data-team="${state.selectedTeam}">
+      <div class="team-card__head">
+        <label>
+          チーム
+          <input
+            type="text"
+            class="team-name"
+            value="${escapeHtml(team.name)}"
+            maxlength="12"
+            data-team-name="${state.selectedTeam}"
+          />
+        </label>
+        <span class="badge ${team.gameOver ? 'is-active' : ''}">0点×3で終了</span>
+      </div>
+      <div class="team-detail__content">
+        <div class="team-detail__score-block">
+          <div class="team-card__score">
+            <span class="score">${team.score}</span>
+            <span class="target">/ ${state.target} 点</span>
+          </div>
+          <div class="team-detail__chips">
+            <div class="meta-chip">
+              <span>残り</span>
+              <strong>${remaining}</strong>
+            </div>
+            <div class="meta-chip">
+              <span>0点連続</span>
+              <strong>${team.zeroStreak}</strong>
+            </div>
+            <div class="meta-chip">
+              <span>セット</span>
+              <strong>${team.sets}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="team-detail__meta-block">
+          <button data-add-set="${state.selectedTeam}" class="ghost team-card__set-button team-detail__set-button">セット+1</button>
+        </div>
+      </div>
+    </article>
+  `;
+  bindTeamInputs();
+  bindSetButtons();
 }
 
 function renderTeamSelector() {
@@ -419,17 +453,35 @@ function renderTeamSelector() {
     .join('');
 }
 
+function selectTeam(index) {
+  if (Number.isNaN(index)) return;
+  state.selectedTeam = Math.min(Math.max(index, 0), state.teams.length - 1);
+  updateUI();
+}
+
+function updateTeamSelectorActiveState() {
+  document.querySelectorAll('[data-team-select]').forEach((chip) => {
+    const idx = Number(chip.dataset.teamSelect);
+    chip.classList.toggle('is-active', idx === state.selectedTeam);
+  });
+}
+
 function bindTeamInputs() {
-  state.teams.forEach((team, idx) => {
-    const input = selectors.teamInput(idx);
-    if (!input) return;
-    input.value = team.name;
+  document.querySelectorAll('[data-team-name]').forEach((input) => {
+    const idx = Number(input.dataset.teamName);
+    if (Number.isNaN(idx)) return;
     input.addEventListener('input', (e) => {
-      const value = e.target.value || generateTeamName(idx);
-      team.name = value;
+      const value = e.target.value.trim() || generateTeamName(idx);
+      state.teams[idx].name = value;
       const label = document.querySelector(`[data-team-label="${idx}"]`);
       if (label) {
         label.textContent = value;
+      }
+      const summaryName = document.querySelector(
+        `[data-team-summary-name="${idx}"]`,
+      );
+      if (summaryName) {
+        summaryName.textContent = value;
       }
     });
   });
@@ -453,10 +505,7 @@ function bindTeamSelectorChips() {
   document.querySelectorAll('[data-team-select]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.teamSelect);
-      state.selectedTeam = idx;
-      document.querySelectorAll('[data-team-select]').forEach((chip) =>
-        chip.classList.toggle('is-active', chip === btn),
-      );
+      selectTeam(idx);
     });
   });
 }
