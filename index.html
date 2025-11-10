@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>モルック スコアボード</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Mölkky Score</p>
+          <h1>モルック点数アプリ</h1>
+        </div>
+        <div class="header-actions">
+          <button class="ghost" data-open-tutorial>チュートリアル</button>
+          <button class="primary icon" data-open-settings>
+            <span>設定</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm8-3.5c0-.41-.03-.82-.08-1.21l2-.78-1.5-3.64-2.15.88a8.1 8.1 0 0 0-2.09-1.21l-.32-2.3h-3.9l-.32 2.3a8.1 8.1 0 0 0-2.09 1.21l-2.15-.88L2.08 10l2 .78c-.05.39-.08.8-.08 1.21 0 .41.03.82.08 1.21l-2 .78 1.5 3.64 2.15-.88c.6.5 1.31.9 2.09 1.21l.32 2.3h3.9l.32-2.3c.78-.31 1.49-.71 2.09-1.21l2.15.88 1.5-3.64-2-.78c.05-.39.08-.8.08-1.21Z"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section class="scoreboard" id="scoreboard" aria-label="スコアボード">
+          <!-- JSがチームカードを描画 -->
+        </section>
+
+        <section class="pad">
+          <div class="pad__selectors">
+            <div>
+              <p>対象チーム</p>
+              <div class="chip-group" id="teamSelector" role="tablist"></div>
+            </div>
+            <div>
+              <p>加減算</p>
+              <div class="chip-group">
+                <button class="chip is-active" data-mode="add">+ 加点</button>
+                <button class="chip" data-mode="sub">- 減点</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pad__keys" aria-label="得点入力">
+            <button data-value="1">1</button>
+            <button data-value="2">2</button>
+            <button data-value="3">3</button>
+            <button data-value="4">4</button>
+            <button data-value="5">5</button>
+            <button data-value="6">6</button>
+            <button data-value="7">7</button>
+            <button data-value="8">8</button>
+            <button data-value="9">9</button>
+            <button data-value="10">10</button>
+            <button data-value="11">11</button>
+            <button data-value="12">12</button>
+            <button data-value="0">0</button>
+          </div>
+
+          <div class="pad__actions">
+            <button class="ghost" data-undo>１つ戻る</button>
+          </div>
+
+          <div class="reset-section" role="region" aria-label="リセット操作">
+            <div class="reset-section__header">
+              <h3>リセット操作</h3>
+              <p>通常プレイから離して配置しています。必要な場合のみ実行してください。</p>
+            </div>
+            <div class="reset-panels">
+              <article class="reset-card">
+                <div>
+                  <h3>セットリセット</h3>
+                  <p>進行中のセットのみ初期化します。</p>
+                </div>
+                <button class="ghost" data-set-reset>セットリセット</button>
+              </article>
+              <article class="reset-card">
+                <div>
+                  <h3>ゲームリセット</h3>
+                  <p>全チームのスコアとセットを初期化します。</p>
+                </div>
+                <button class="danger" data-game-reset>ゲームリセット</button>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section class="status-panel">
+          <p class="status-text" id="statusText">操作ログはここに表示されます。</p>
+        </section>
+      </main>
+    </div>
+
+    <div class="overlay" id="settingsOverlay" hidden>
+      <div class="overlay__backdrop" data-close-settings></div>
+      <section class="overlay__panel">
+        <header>
+          <h2>ゲーム設定</h2>
+          <button class="icon ghost" data-close-settings aria-label="閉じる">
+            ×
+          </button>
+        </header>
+        <form id="settingsForm">
+          <label>
+            目標点（勝利条件）
+            <input
+              type="number"
+              min="12"
+              max="200"
+              step="1"
+              id="targetInput"
+              value="50"
+            />
+          </label>
+          <label>
+            超過時のリセット点
+            <input
+              type="number"
+              min="0"
+              max="200"
+              step="1"
+              id="overshootInput"
+              value="25"
+            />
+            <small>目標点を超えたときに戻す点数を設定します。</small>
+          </label>
+          <label>
+            テーマ
+            <select id="themeSelect">
+              <option value="light">ライト</option>
+              <option value="dark">ダーク</option>
+            </select>
+          </label>
+          <fieldset class="settings-section">
+            <legend>チーム設定</legend>
+            <p class="settings-note">最大6チームまで追加して名前を編集できます。</p>
+            <div id="teamSettingsList" class="team-settings"></div>
+            <button
+              type="button"
+              class="ghost"
+              id="addTeamButton"
+              aria-label="チーム追加"
+            >
+              + チームを追加
+            </button>
+          </fieldset>
+          <div class="form-actions">
+            <button type="button" class="ghost" data-close-settings>
+              キャンセル
+            </button>
+            <button type="submit" class="primary">保存</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="overlay" id="tutorialOverlay" hidden>
+      <div class="overlay__backdrop" data-close-tutorial></div>
+      <section class="tutorial-panel">
+        <header>
+          <h2>モルックの基本</h2>
+          <button class="ghost icon" data-close-tutorial aria-label="閉じる">
+            ×
+          </button>
+        </header>
+        <div class="tutorial-slider">
+          <button class="slider-nav prev" data-slide-prev aria-label="前へ">
+            ‹
+          </button>
+          <div class="slides" id="tutorialSlides">
+            <img
+              src="images/molkky_rule_pict01.png"
+              alt="モルックルール 1"
+              data-slide="0"
+            />
+            <img
+              src="images/molkky_rule_pict02-1.png"
+              alt="モルックルール 2"
+              data-slide="1"
+            />
+            <img
+              src="images/molkky_rule_pict03-1.png"
+              alt="モルックルール 3"
+              data-slide="2"
+            />
+            <img
+              src="images/molkky_rule_pict04.png"
+              alt="モルックルール 4"
+              data-slide="3"
+            />
+            <img
+              src="images/molkky_rule_pict05.png"
+              alt="モルックルール 5"
+              data-slide="4"
+            />
+            <img
+              src="images/molkky_rule_pict06.png"
+              alt="モルックルール 6"
+              data-slide="5"
+            />
+            <img
+              src="images/molkky_rule_pict07.png"
+              alt="モルックルール 7"
+              data-slide="6"
+            />
+          </div>
+          <button class="slider-nav next" data-slide-next aria-label="次へ">
+            ›
+          </button>
+        </div>
+        <p class="tutorial-caption" id="tutorialCaption"></p>
+        <div class="tutorial-progress" id="tutorialDots"></div>
+        <div class="tutorial-actions">
+          <button class="ghost" data-close-tutorial>スキップ</button>
+          <button class="primary" data-slide-next>次へ</button>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
