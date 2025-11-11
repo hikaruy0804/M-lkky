@@ -62,22 +62,22 @@
           </div>
 
           <div class="pad__keys" aria-label="得点入力">
-            <button data-value="1">1</button>
-            <button data-value="2">2</button>
-            <button data-value="3">3</button>
-            <button data-value="4">4</button>
-            <button data-value="5">5</button>
-            <button data-value="6">6</button>
-            <button data-value="7">7</button>
-            <button data-value="8">8</button>
-            <button data-value="9">9</button>
-            <button data-value="10">10</button>
-            <button data-value="11">11</button>
-            <button data-value="12">12</button>
-            <button data-value="0">0</button>
+            <div class="pad__keys-grid" id="padKeys"></div>
+          </div>
+          <div class="pad__multi-controls" id="multiControls" hidden>
+            <p class="pad__multi-count" data-multi-count>0本選択中</p>
+            <div class="pad__multi-buttons">
+              <button type="button" class="ghost" data-multi-clear>クリア</button>
+              <button type="button" class="primary" data-multi-confirm disabled>
+                記録
+              </button>
+            </div>
           </div>
 
           <div class="pad__actions">
+            <button class="ghost pad__miss-button" data-value="0" aria-label="ミス (0点)">
+              ミス
+            </button>
             <button class="ghost" data-undo>１つ戻る</button>
           </div>
 

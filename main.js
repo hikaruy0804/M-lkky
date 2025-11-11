@@ -1,3 +1,10 @@
+const PIN_LAYOUT = [
+  [7, 9, 8],
+  [5, 11, 12, 6],
+  [3, 10, 4],
+  [1, 2],
+];
+
 const MAX_TEAMS = 6;
 const MIN_TEAMS = 2;
 const DEFAULT_TARGET = 50;
@@ -15,16 +22,23 @@ const state = {
   overshootScore: Number.isNaN(initialOvershoot) ? DEFAULT_OVERSHOOT : initialOvershoot,
   history: [],
   teams: [
-    { name: 'チームA', score: 0, zeroStreak: 0, sets: 0, gameOver: false },
-    { name: 'チームB', score: 0, zeroStreak: 0, sets: 0, gameOver: false },
+    { name: 'チームA', score: 0, zeroStreak: 0, sets: 0, gameOver: false, logs: [] },
+    { name: 'チームB', score: 0, zeroStreak: 0, sets: 0, gameOver: false, logs: [] },
   ],
 };
+
+const multiSelection = new Set();
 
 const statusText = document.getElementById('statusText');
 const appRoot = document.documentElement;
 const teamSummaryList = document.getElementById('teamSummaryList');
 const teamDetailEl = document.getElementById('teamDetail');
 const teamSelectorEl = document.getElementById('teamSelector');
+const padKeysEl = document.getElementById('padKeys');
+const multiControlsEl = document.getElementById('multiControls');
+const multiCountEl = document.querySelector('[data-multi-count]');
+const multiConfirmBtn = document.querySelector('[data-multi-confirm]');
+const multiClearBtn = document.querySelector('[data-multi-clear]');
 
 const settingsOverlay = document.getElementById('settingsOverlay');
 const tutorialOverlay = document.getElementById('tutorialOverlay');
@@ -50,6 +64,7 @@ let currentSlide = 0;
 let settingsDraftTeams = [];
 
 function init() {
+  ensureTeamLogs();
   setTheme(state.theme);
   targetInput.value = state.target;
   if (overshootInput) {
@@ -59,6 +74,7 @@ function init() {
   themeSelect.value = state.theme;
   renderDynamicUI();
   bindPad();
+  renderPadKeys();
   bindControls();
   bindSettings();
   setupTutorial();
@@ -73,6 +89,118 @@ function renderDynamicUI() {
   bindTeamSelectorChips();
 }
 
+function ensureTeamLogs() {
+  state.teams.forEach((team) => {
+    if (!team.logs) {
+      // eslint-disable-next-line no-param-reassign
+      team.logs = [];
+    }
+  });
+}
+
+function renderPadKeys() {
+  if (!padKeysEl) return;
+  const rowMarkup = PIN_LAYOUT.map(
+    (row) => `
+      <div class="pad__keys-row">
+        ${row
+          .map(
+            (value) => `
+            <button type="button" data-value="${value}" aria-label="スキットル${value}">
+              ${value}
+            </button>
+          `,
+          )
+          .join('')}
+      </div>
+    `,
+  ).join('');
+
+  padKeysEl.innerHTML = rowMarkup;
+  padKeysEl.querySelectorAll('button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const value = Number(btn.dataset.value);
+      handleSkittleButtonClick(value, btn);
+    });
+  });
+  updateMultiSelectionUI();
+  updateMultiControlsState();
+}
+
+function handleSkittleButtonClick(value, button) {
+  if (value === 0) {
+    clearMultiSelection();
+    applyScore(0, { pins: [], hitType: 'miss' });
+    return;
+  }
+
+  toggleMultiSelection(value);
+  updateMultiSelectionUI();
+  updateMultiControlsState();
+}
+
+function toggleMultiSelection(value) {
+  if (multiSelection.has(value)) {
+    multiSelection.delete(value);
+  } else {
+    multiSelection.add(value);
+  }
+}
+
+function clearMultiSelection(options = {}) {
+  const { updateUi = true } = options;
+  multiSelection.clear();
+  if (updateUi) {
+    updateMultiSelectionUI();
+    updateMultiControlsState();
+  }
+}
+
+function updateMultiSelectionUI() {
+  if (!padKeysEl) return;
+  padKeysEl.querySelectorAll('button').forEach((btn) => {
+    const value = Number(btn.dataset.value);
+    if (value === 0) {
+      btn.classList.remove('is-selected');
+      return;
+    }
+    btn.classList.toggle('is-selected', multiSelection.has(value));
+  });
+}
+
+function updateMultiControlsState() {
+  if (!multiControlsEl) return;
+  const count = multiSelection.size;
+  multiControlsEl.hidden = count === 0;
+  if (multiCountEl) {
+    if (count === 0) {
+      multiCountEl.textContent = '0本選択中';
+    } else if (count === 1) {
+      const pin = multiSelection.values().next().value;
+      multiCountEl.textContent = pin
+        ? `1本 (スキットル${pin})`
+        : '1本選択中';
+    } else {
+      multiCountEl.textContent = `${count}本選択中`;
+    }
+  }
+  if (multiConfirmBtn) {
+    multiConfirmBtn.disabled = count === 0;
+  }
+}
+
+function commitMultiSelection() {
+  if (multiSelection.size === 0) {
+    setStatus('スキットルを選択してください');
+    return;
+  }
+  const pins = Array.from(multiSelection).sort((a, b) => a - b);
+  const scoreValue = pins.length === 1 ? pins[0] : pins.length;
+  const hitType = pins.length === 1 ? 'single' : 'multi';
+  applyScore(scoreValue, { pins, hitType });
+  clearMultiSelection();
+}
+
 function bindPad() {
   document.querySelectorAll('[data-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -81,15 +209,20 @@ function bindPad() {
       document.querySelectorAll('[data-mode]').forEach((b) =>
         b.classList.toggle('is-active', b === btn),
       );
+      clearMultiSelection();
     });
   });
 
-  document.querySelectorAll('.pad__keys button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const value = Number(btn.dataset.value);
-      applyScore(value);
-    });
-  });
+  if (multiConfirmBtn) {
+    multiConfirmBtn.addEventListener('click', commitMultiSelection);
+  }
+  if (multiClearBtn) {
+    multiClearBtn.addEventListener('click', () => clearMultiSelection());
+  }
+  const missActionButton = document.querySelector('[data-value="0"].pad__miss-button');
+  if (missActionButton) {
+    missActionButton.addEventListener('click', () => handleSkittleButtonClick(0, missActionButton));
+  }
 }
 
 function bindControls() {
@@ -165,6 +298,7 @@ function bindSettings() {
       });
       state.teams = newTeams;
       state.selectedTeam = Math.min(state.selectedTeam, state.teams.length - 1);
+      ensureTeamLogs();
       state.history = [];
       renderDynamicUI();
       updateUI();
@@ -200,8 +334,10 @@ function bindSettings() {
   }
 }
 
-function applyScore(value) {
-  const team = state.teams[state.selectedTeam];
+function applyScore(value, meta = {}) {
+  const teamIndex = state.selectedTeam;
+  const team = state.teams[teamIndex];
+  if (!team) return;
   if (team.gameOver) {
     setStatus(`${team.name} はゲームオーバー中です。リセットしてください。`);
     return;
@@ -211,6 +347,11 @@ function applyScore(value) {
 
   const isAdd = state.mode === 'add';
   const delta = isAdd ? value : -value;
+  const prevScore = team.score;
+  const shotMeta = {
+    mode: state.mode,
+    ...meta,
+  };
 
   let nextScore = team.score + delta;
   if (nextScore < 0) nextScore = 0;
@@ -222,14 +363,21 @@ function applyScore(value) {
       setStatus(`${team.name} が0点: ${team.zeroStreak}/3`);
     } else {
       team.zeroStreak = 0;
-      setStatus(`${team.name} に +${value} 点`);
+      setStatus(`${team.name} が${describeShot(value, shotMeta)}で +${value} 点`);
     }
   } else {
     team.zeroStreak = 0;
     setStatus(`${team.name} から ${value} 点減算`);
   }
 
+  const deltaAfterShot = team.score - prevScore;
+  addTeamLog(teamIndex, {
+    delta: formatDelta(deltaAfterShot),
+    text: describeShot(value, shotMeta),
+  });
+
   if (team.score > state.target) {
+    const beforePenalty = team.score;
     const penaltyScore = Math.max(
       0,
       Math.min(state.overshootScore, state.target - 1),
@@ -239,26 +387,51 @@ function applyScore(value) {
     setStatus(
       `${team.name} は目標点超過のため${penaltyScore}点へリセット`,
     );
+    addTeamLog(teamIndex, {
+      delta: formatDelta(penaltyScore - beforePenalty),
+      text: `目標点超過→${penaltyScore}点`,
+    });
   }
 
   if (team.score === state.target) {
     team.sets += 1;
+    addTeamLog(teamIndex, {
+      delta: '+SET',
+      text: `${state.target}点達成でセット+1`,
+      score: team.score,
+    });
     setStatus(`${team.name} が${state.target}点に到達しセット+1`);
-    setReset({ silent: true, skipHistory: true });
+    setReset({ silent: true, skipHistory: true, log: false });
     updateUI();
     return;
   }
 
   if (team.zeroStreak >= 3) {
-    team.gameOver = true;
-    setStatus(`${team.name} は0点3連続でゲームオーバー`);
+    const opponentIndex = findNextActiveTeam(teamIndex);
+    if (opponentIndex !== null) {
+      state.teams[opponentIndex].sets += 1;
+      addTeamLog(opponentIndex, {
+        delta: '+SET',
+        text: `${team.name} が0点3連続のためセット+1`,
+      });
+    }
+    addTeamLog(teamIndex, {
+      delta: '×',
+      text: '0点3連続で相手にセット献上',
+    });
+    setReset({ silent: true, skipHistory: true, log: false });
+    setStatus(
+      `${team.name} が0点3連続のため、相手にセット+1。セットをリセットします`,
+    );
+    updateUI();
+    return;
   }
 
   updateUI();
 }
 
 function setReset(options = {}) {
-  const { silent = false, skipHistory = false } = options;
+  const { silent = false, skipHistory = false, log = true } = options;
   if (!silent) {
     const confirmed = window.confirm('セットをリセットしますか？');
     if (!confirmed) {
@@ -273,6 +446,16 @@ function setReset(options = {}) {
     team.zeroStreak = 0;
     team.gameOver = false;
   });
+  if (log) {
+    state.teams.forEach((_, idx) => {
+      addTeamLog(idx, {
+        delta: '↺',
+        text: 'セットリセット',
+        score: 0,
+      });
+    });
+  }
+  clearMultiSelection();
   updateUI();
   if (!silent) {
     setStatus('セットをリセットしました');
@@ -289,7 +472,14 @@ function gameReset() {
     team.zeroStreak = 0;
     team.sets = 0;
     team.gameOver = false;
+    team.logs = [];
+    addTeamLog(idx, {
+      delta: '↺',
+      text: 'ゲームリセット',
+      score: 0,
+    });
   });
+  clearMultiSelection();
   setStatus('ゲームをリセットしました');
   updateUI();
 }
@@ -300,15 +490,22 @@ function undo() {
     setStatus('戻す操作はありません');
     return;
   }
-  state.teams = snapshot.teams.map((team) => ({ ...team }));
+  state.teams = snapshot.teams.map((team) => ({
+    ...team,
+    logs: team.logs ? [...team.logs] : [],
+  }));
   setStatus('直前の操作を取り消しました');
   updateUI();
+  clearMultiSelection();
 }
 
 function saveHistory(label) {
   const snapshot = {
     label,
-    teams: state.teams.map((team) => ({ ...team })),
+    teams: state.teams.map((team) => ({
+      ...team,
+      logs: team.logs ? [...team.logs] : [],
+    })),
   };
   state.history.push(snapshot);
   if (state.history.length > 50) {
@@ -385,6 +582,35 @@ function renderTeamSummaries() {
     });
 }
 
+function renderTeamLog(team) {
+  if (!team.logs || team.logs.length === 0) {
+    return '<p class="team-log__empty">まだ記録がありません</p>';
+  }
+  const items = team.logs.slice(0, 8).map((entry) => {
+    const deltaValue = String(entry.delta || '—');
+    const deltaClass =
+      deltaValue === '0' || deltaValue === '↺'
+        ? 'team-log__delta is-neutral'
+        : deltaValue.startsWith('-')
+          ? 'team-log__delta is-negative'
+          : 'team-log__delta';
+    const scoreText =
+      typeof entry.score === 'number' && !Number.isNaN(entry.score)
+        ? entry.score
+        : team.score;
+    return `
+      <li class="team-log__item">
+        <span class="${deltaClass}">${escapeHtml(deltaValue)}</span>
+        <div class="team-log__body">
+          <p class="team-log__text">${escapeHtml(entry.text)}</p>
+          <span class="team-log__meta">${escapeHtml(entry.time || '')} ／ 合計 ${scoreText} 点</span>
+        </div>
+      </li>
+    `;
+  });
+  return `<ul class="team-log__list">${items.join('')}</ul>`;
+}
+
 function renderTeamDetail() {
   if (!teamDetailEl) return;
   const team = state.teams[state.selectedTeam];
@@ -433,6 +659,10 @@ function renderTeamDetail() {
         <div class="team-detail__meta-block">
           <button data-add-set="${state.selectedTeam}" class="ghost team-card__set-button team-detail__set-button">セット+1</button>
         </div>
+        <div class="team-log">
+          <p class="team-log__title">点数ログ</p>
+          ${renderTeamLog(team)}
+        </div>
       </div>
     </article>
   `;
@@ -453,9 +683,68 @@ function renderTeamSelector() {
     .join('');
 }
 
+function formatDelta(value) {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return '—';
+  }
+  if (value > 0) return `+${value}`;
+  if (value < 0) return String(value);
+  return '0';
+}
+
+function describeShot(value, meta = {}) {
+  const mode = meta.mode || state.mode;
+  const pins = (meta.pins || []).slice().sort((a, b) => a - b);
+  const hitType = meta.hitType || (pins.length > 1 ? 'multi' : 'single');
+
+  if (mode === 'sub') {
+    return `調整 -${Math.abs(value)}点`;
+  }
+
+  if (hitType === 'miss' || value === 0) {
+    return 'ミス (0点)';
+  }
+
+  if (hitType === 'multi' || pins.length > 1) {
+    const pinDetail = pins.length ? `: ${pins.join(', ')}` : '';
+    const count = pins.length || value;
+    return `複数 (${count}本${pinDetail})`;
+  }
+
+  const pinNumber = pins.length ? pins[0] : value;
+  return `1本 (スキットル${pinNumber})`;
+}
+
+function formatLogTime(date = new Date()) {
+  return date.toLocaleTimeString('ja-JP', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function addTeamLog(teamIdx, payload = {}) {
+  const team = state.teams[teamIdx];
+  if (!team) return;
+  if (!team.logs) team.logs = [];
+  const entry = {
+    delta: payload.delta || '—',
+    text: payload.text || '',
+    score:
+      typeof payload.score === 'number' && !Number.isNaN(payload.score)
+        ? payload.score
+        : team.score,
+    time: payload.time || formatLogTime(),
+  };
+  team.logs.unshift(entry);
+  if (team.logs.length > 20) {
+    team.logs.pop();
+  }
+}
+
 function selectTeam(index) {
   if (Number.isNaN(index)) return;
   state.selectedTeam = Math.min(Math.max(index, 0), state.teams.length - 1);
+  clearMultiSelection();
   updateUI();
 }
 
@@ -494,11 +783,26 @@ function bindSetButtons() {
       if (Number.isNaN(idx)) return;
       saveHistory('セット加算');
       state.teams[idx].sets += 1;
-      setReset({ silent: true, skipHistory: true });
+      addTeamLog(idx, {
+        delta: '+SET',
+        text: '手動でセット+1',
+      });
+      setReset({ silent: true, skipHistory: true, log: false });
       setStatus(`${state.teams[idx].name} のセット数が +1 されました`);
       updateUI();
     });
   });
+}
+
+function findNextActiveTeam(currentIndex) {
+  if (state.teams.length <= 1) return null;
+  for (let offset = 1; offset < state.teams.length; offset += 1) {
+    const idx = (currentIndex + offset) % state.teams.length;
+    if (state.teams[idx]) {
+      return idx;
+    }
+  }
+  return null;
 }
 
 function bindTeamSelectorChips() {
@@ -569,6 +873,7 @@ function createTeam(name) {
     zeroStreak: 0,
     sets: 0,
     gameOver: false,
+    logs: [],
   };
 }
 
